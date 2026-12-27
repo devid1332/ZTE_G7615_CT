@@ -14,6 +14,12 @@
 #   <...>-squashfs-sysupgrade.bin   刷机包（tar + fwtool metadata）
 #   <...>-initramfs-kernel.itb      内存引导镜像
 #
+# 【本次改动：增加 USB RNDIS 网卡驱动 kmod-usb-net-rndis】
+#   - 锁定上游 commit 7e5ef9dd...，保证与现有固件内核 vermagic 完全一致
+#   - .config 增加 CONFIG_PACKAGE_kmod-usb-net-rndis=y（R106 USB 共享网络用）
+#   - 收集 kmod-usb-net*.apk，可单独安装，无需重刷固件
+#   - 关闭定时构建，改由手动触发 / 推送 workflow 触发
+#
 # 注意：上游 #139（2026-12-09）已恢复 G7615 的 sysupgrade.bin 生成，
 #   但 README / docs 里"暂仅产出 initramfs.itb"的说明还没同步。
 #   这里两种产物都收，并分别做结构校验。
@@ -26,15 +32,15 @@ on:
   # 注意：GitHub 的 schedule 不保证准点（高峰期会排队），通常延迟几分钟到几十分钟。
   # 错开到 :37，避开整点/:00 与 :15/:30/:45 等常见高峰分钟，防止被延迟/丢弃。
   # 想改间隔只动这一行即可，例如每 6 小时：'37 */6 * * *'
-  schedule:
-    - cron: '37 */8 * * *'
+  # schedule: 已关闭定时构建，避免误用 master 导致 vermagic 不匹配
+  # - cron: '37 */8 * * *'
 
   workflow_dispatch:
     inputs:
       upstream_ref:
-        description: '上游 fxfall/ZWRT 分支 / tag / commit（留空 = master）'
+        description: '上游 fxfall/ZWRT commit（已锁定与现有固件一致的版本，勿改）'
         required: false
-        default: ''
+        default: '7e5ef9ddf22a8ab1bd05dc63e9b042f67e4aef3a'
       with_wifi:
         description: '启用 MT7916 Wi-Fi（mt76 开源驱动 + 固件）'
         required: false
@@ -127,7 +133,7 @@ jobs:
           REF_IN: ${{ inputs.upstream_ref }}
         run: |
           set -euo pipefail
-          REF="${REF_IN:-master}"
+          REF="${REF_IN:-7e5ef9ddf22a8ab1bd05dc63e9b042f67e4aef3a}"
           echo "requested ref: $REF"
           git init -q wrt
           git -C wrt remote add origin "$UPSTREAM_URL"
@@ -159,6 +165,7 @@ jobs:
             echo "CONFIG_TARGET_zte_zx279133=y"
             echo "CONFIG_TARGET_zte_zx279133_DEVICE_zte_g7615=y"
             echo "CONFIG_TARGET_ROOTFS_INITRAMFS_SEPARATE=y"
+            echo "CONFIG_PACKAGE_kmod-usb-net-rndis=y"
           } > .config
 
           if [ "${WITH_WIFI:-false}" = "true" ]; then
@@ -239,6 +246,15 @@ jobs:
           for f in "${files[@]}"; do
             cp -v "$f" out/
           done
+
+          # 收集 USB RNDIS 相关内核模块 apk（可单独安装，无需重刷固件）
+          shopt -s nullglob
+          pkgs=(wrt/bin/targets/zte/zx279133/packages/kmod-usb-net*.apk)
+          if [ ${#pkgs[@]} -gt 0 ]; then
+            cp -v "${pkgs[@]}" out/
+          else
+            echo "WARN: 未找到 kmod-usb-net*.apk，请检查 CONFIG_PACKAGE_kmod-usb-net-rndis" >&2
+          fi
 
           rm -f out/SHA256SUMS
           ( cd out && sha256sum -- * > SHA256SUMS )
