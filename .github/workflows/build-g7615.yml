@@ -15,7 +15,7 @@
 #   <...>-initramfs-kernel.itb      内存引导镜像
 #
 # 【本次改动：增加 USB RNDIS 网卡驱动 kmod-usb-net-rndis】
-#   - 锁定上游 commit 7e5ef9dd...，保证与现有固件内核 vermagic 完全一致
+#   - 锁定上游 commit 6b44ecdae2（设备 DISTRIB_REVISION r39206-6b44ecdae2），保证内核 vermagic 完全匹配
 #   - .config 增加 CONFIG_PACKAGE_kmod-usb-net-rndis=y（R106 USB 共享网络用）
 #   - 收集 kmod-usb-net*.apk，可单独安装，无需重刷固件
 #   - 关闭定时构建，改由手动触发 / 推送 workflow 触发
@@ -40,7 +40,7 @@ on:
       upstream_ref:
         description: '上游 fxfall/ZWRT commit（已锁定与现有固件一致的版本，勿改）'
         required: false
-        default: '7e5ef9ddf22a8ab1bd05dc63e9b042f67e4aef3a'
+        default: '6b44ecdae2430da537034edce2f68752c2f3986f'
       with_wifi:
         description: '启用 MT7916 Wi-Fi（mt76 开源驱动 + 固件）'
         required: false
@@ -133,7 +133,7 @@ jobs:
           REF_IN: ${{ inputs.upstream_ref }}
         run: |
           set -euo pipefail
-          REF="${REF_IN:-7e5ef9ddf22a8ab1bd05dc63e9b042f67e4aef3a}"
+          REF="${REF_IN:-6b44ecdae2430da537034edce2f68752c2f3986f}"
           echo "requested ref: $REF"
           git init -q wrt
           git -C wrt remote add origin "$UPSTREAM_URL"
